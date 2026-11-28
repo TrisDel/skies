@@ -53,6 +53,6 @@ Use the images in `design/store-screenshots` (in this order):
 
 ## Links (fill in)
 
-- Source: <your repository URL>
-- Support / issues: <your issues URL>
+- Source: https://github.com/TrisDel/skies
+- Support / issues: https://github.com/TrisDel/skies/issues
 - Maintainer: Tristan Delsol <tristan@delsol.me>
