@@ -1,3 +1,20 @@
+# 1.3.0 — convergence (external screen, keyboard and mouse)
+- Wide windows (90 grid units and up: a monitor, tablet landscape, a large
+  window) dock the city list as a sidebar on the left; the phone's toolbar
+  and full-screen city list are only used on narrow screens. Resizing the
+  window switches between the two live.
+- The forecast keeps a readable width (at most 130 grid units, centred)
+  instead of stretching across the screen. When there is room, the 10-day
+  forecast and the details tiles sit side by side.
+- Keyboard: Ctrl+F or Ctrl+N search / add a city, F5 or Ctrl+R refresh,
+  ← / → previous / next city, Delete remove the shown city (asks first),
+  Esc clears the search, closes the list, or cancels the remove prompt,
+  Enter confirms it.
+- Mouse and touchpad: a horizontal swipe, or Shift + wheel, scrolls the
+  hourly forecast; the plain wheel scrolls the page.
+- Fixed while adding this: typing in the sidebar did not start a search
+  (the search only ran while the phone overlay was open).
+
 # 1.2.0 — renamed to Skies
 - Launcher name, store title, description and the city list heading now say
   Skies. The app ID (`delsol-weather.tristan`), package and file names are

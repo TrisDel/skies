@@ -261,6 +261,64 @@ def pager_offset(item):
     return 0
 
 
+def run_wide_checks(view, root):
+    """Convergence: monitor-sized window with a keyboard (needs HARNESS_SIZE)."""
+    from PyQt5.QtTest import QTest
+    from PyQt5.QtCore import Qt as K
+    check(bool(root.property("wide")), "a %dx%d window uses the wide layout" % (view.width(), view.height()))
+    side = [i for i in visual_items(view.contentItem()) if i.metaObject().indexOfProperty("typing") >= 0][0]
+    pager = [i for i in visual_items(view.contentItem()) if i.metaObject().className().startswith("QQuickListView")
+             and i.property("orientation") == 1 and i.property("model") is not None
+             and i.width() > view.width() / 2][0]
+    check(side.isVisible() and side.width() < view.width() / 3, "the city list is a sidebar")
+    check(abs(pager.x() - side.width()) < 1, "the forecast sits to the right of the sidebar")
+    cards = [i for i in visual_items(view.contentItem()) if i.metaObject().indexOfProperty("headerHeight") >= 0
+             and i.isVisible() and i.width() > 0]
+    widest = max(c.width() for c in cards)
+    check(widest <= 130 * GU + 1, "cards keep a readable width (widest %.0f px)" % widest)
+    tool = [i for i in visual_items(view.contentItem()) if i.metaObject().indexOfProperty("color") >= 0
+            and abs(i.height() - 7 * GU) < 1 and abs(i.width() - view.width()) < 1]
+    check(all(not t.isVisible() for t in tool), "the phone toolbar is hidden")
+
+    for name, lat, lon in (("Lisbon", 38.7167, -9.1333), ("Tokyo", 35.6762, 139.6503)):
+        call(root, "openCity", {"name": name, "lat": lat, "lon": lon}); wait(400)
+    root.setProperty("activeIndex", 0); wait(400)
+    view.requestActivate(); wait(300)
+    field = [i for i in visual_items(view.contentItem()) if i.metaObject().indexOfProperty("placeholderText") >= 0][0]
+
+    QTest.keyClick(view, K.Key_Right); wait(400)
+    check(root.property("activeIndex") == 1, "Right arrow shows the next city")
+    QTest.keyClick(view, K.Key_Left); wait(400)
+    check(root.property("activeIndex") == 0, "Left arrow shows the previous city")
+    serial = root.property("weatherRequestSerial")
+    QTest.keyClick(view, K.Key_F5); wait(200)
+    check(root.property("weatherRequestSerial") == serial + 1, "F5 refreshes the shown city")
+    QTest.keyClick(view, K.Key_F, K.ControlModifier); wait(200)
+    check(bool(field.property("activeFocus")), "Ctrl+F puts the cursor in the search field")
+    for ch in "Lis":   # keyClicks only takes widgets; type into the window key by key
+        QTest.keyClick(view, ch)
+    wait(900)
+    typed = field.property("text")
+    check(typed.lower() == "lis" and len(plain(root.property("searchResults"))) > 0,
+          "typing searches from the sidebar (typed %r)" % typed)
+    QTest.keyClick(view, K.Key_Right); wait(200)
+    check(root.property("activeIndex") == 0, "arrow keys stay in the field while typing")
+    QTest.keyClick(view, K.Key_Escape); wait(200)
+    check(field.property("text") == "", "Escape clears the search")
+    QTest.keyClick(view, K.Key_Escape); wait(200)
+    check(not field.property("activeFocus"), "a second Escape leaves the field")
+    sheet = objects_with(root, "targetIdx")[0]
+    QTest.keyClick(view, K.Key_Delete); wait(300)
+    check(bool(sheet.property("shown")), "Delete asks to remove the shown city")
+    QTest.keyClick(view, K.Key_Escape); wait(300)
+    check(not sheet.property("shown") and len(plain(root.property("cities"))) == 3, "Escape cancels it")
+    root.setProperty("activeIndex", 2); wait(400)
+    QTest.keyClick(view, K.Key_Delete); wait(300)
+    QTest.keyClick(view, K.Key_Return); wait(400)
+    names = [c["name"] for c in plain(root.property("cities"))]
+    check(names == ["Amsterdam", "Lisbon"], "Enter confirms the removal")
+
+
 def run_checks(view, root):
     from PyQt5.QtGui import QColor
     # 1. Snow, rain, fog and storm each get their own backdrop.
@@ -384,7 +442,12 @@ def main():
         units = Units()
         eng.rootContext().setContextProperty("units", units)
         view.setResizeMode(QQuickView.SizeRootObjectToView)
-        view.resize(int(50 * GU), int(95 * GU))
+        size = os.environ.get("HARNESS_SIZE")  # e.g. 1920x1050 (logical px) for a monitor
+        if size:
+            w, h = (int(v) for v in size.split("x"))
+            view.resize(w, h)
+        else:
+            view.resize(int(50 * GU), int(95 * GU))
         view.setSource(QUrl.fromLocalFile(os.path.join(app_dir, "qml", "Main.qml")))
         if view.status() != QQuickView.Ready:
             for e in view.errors():
@@ -437,6 +500,10 @@ def main():
 
         if sc == "restart-saved":
             check_pages(view, root)
+        if sc == "wide-checks":
+            run_wide_checks(view, root)
+            view.close(); view.deleteLater(); wait(50)
+            continue
         if sc == "checks":
             run_checks(view, root)
             view.close(); view.deleteLater(); wait(50)

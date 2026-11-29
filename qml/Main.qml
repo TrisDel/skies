@@ -31,6 +31,10 @@ MainView {
 
     // search state
     property bool showSearch: false
+    // Wide window (convergence: external screen, tablet landscape, a large
+    // desktop window): the city list becomes a sidebar and the forecast keeps
+    // a readable width instead of stretching across the screen.
+    readonly property bool wide: width >= units.gu(90)
     // True only when the user asked to type (the + button or a tap on the
     // field). Opening the city list must not pop the keyboard.
     property bool searchKeyboard: false
@@ -408,6 +412,8 @@ MainView {
     }
 
     function closeSearch() {
+        // In the sidebar the field stays on screen: clear what was typed.
+        if (wide) searchField.text = ""
         showSearch = false
         searchKeyboard = false
         editingCities = false
@@ -462,6 +468,47 @@ MainView {
         if (!showSearch) Qt.inputMethod.hide()
     }
 
+    // ------------------------------------------------- keyboard (convergence)
+    // Shortcuts for use with a keyboard. Arrow keys and Delete are left to the
+    // search field while it has focus.
+    function focusSearch() {
+        if (!wide) openSearch(true)
+        searchKeyboard = true
+        searchField.forceActiveFocus()
+    }
+    Shortcut {
+        sequences: [StandardKey.Find, StandardKey.New]
+        onActivated: root.focusSearch()
+    }
+    Shortcut {
+        sequences: [StandardKey.Refresh, "Ctrl+R"]
+        onActivated: root.loadFor(root.activeIndex)
+    }
+    Shortcut {
+        sequence: "Right"
+        enabled: !searchField.activeFocus && !removeConfirm.shown && !root.showSearch
+        onActivated: if (root.activeIndex < root.cities.length - 1) root.activeIndex++
+    }
+    Shortcut {
+        sequence: "Left"
+        enabled: !searchField.activeFocus && !removeConfirm.shown && !root.showSearch
+        onActivated: if (root.activeIndex > 0) root.activeIndex--
+    }
+    Shortcut {
+        sequences: [StandardKey.Delete]
+        enabled: !searchField.activeFocus && !removeConfirm.shown && !root.showSearch
+        onActivated: removeConfirm.openFor(root.activeIndex)
+    }
+    Shortcut {
+        sequence: "Escape"
+        enabled: !removeConfirm.shown
+        onActivated: {
+            if (searchField.text.length) searchField.text = ""
+            else if (root.showSearch) root.closeSearch()
+            else root.searchKeyboard = false
+        }
+    }
+
     // --------------------------------------------------------- main surface
     Rectangle {
         id: backdrop
@@ -497,7 +544,10 @@ MainView {
     // first page, so their city names were drawn over each other.
     ListView {
         id: swipe
-        anchors.fill: parent
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.right: parent.right
+        anchors.left: root.wide ? searchPage.right : parent.left
         orientation: ListView.Horizontal
         snapMode: ListView.SnapOneItem
         highlightRangeMode: ListView.StrictlyEnforceRange
@@ -532,6 +582,11 @@ MainView {
             // 0 at the top, 1 once the big header has scrolled away.
             readonly property real collapse: Math.max(0, Math.min(1,
                 (flick.contentY - units.gu(16)) / units.gu(8)))
+            // Card width: the page less its margins, capped so lines stay
+            // readable on a monitor; two columns below the hourly card when
+            // there is room (10-day beside the details).
+            readonly property real contentWidth: Math.min(width - units.gu(3.2), units.gu(130))
+            readonly property bool twoColumns: contentWidth >= units.gu(88)
             width: swipe.width
             height: swipe.height
 
@@ -541,7 +596,7 @@ MainView {
                 anchors.fill: parent
                 contentWidth: width
                 // Room at the bottom so the last card clears the toolbar.
-                contentHeight: body.height + units.gu(10)
+                contentHeight: body.height + (root.wide ? units.gu(4) : units.gu(10))
                 clip: true
                 maximumFlickVelocity: 6000
                 boundsBehavior: Flickable.DragAndOvershootBounds
@@ -579,6 +634,8 @@ MainView {
                                     elide: Text.ElideRight
                                 }
                                 Image {
+                                    // The list is always on screen when wide.
+                                    visible: !root.wide
                                     anchors.verticalCenter: cityTitle.verticalCenter
                                     source: root.uiIcon("chevron-down")
                                     width: units.gu(2.2); height: width
@@ -664,7 +721,7 @@ MainView {
 
                     // ----------------------------------------------- error card
                     GlassCard {
-                        width: parent.width - units.gu(3.2)
+                        width: page.contentWidth
                         anchors.horizontalCenter: parent.horizontalCenter
                         visible: page.hasError
                         height: visible ? implicitHeight : 0
@@ -732,7 +789,7 @@ MainView {
                     // ---------------------------------------------- hourly card
                     GlassCard {
                         id: hourlyCard
-                        width: parent.width - units.gu(3.2)
+                        width: page.contentWidth
                         anchors.horizontalCenter: parent.horizontalCenter
                         visible: !!page.current
                         height: visible ? implicitHeight : 0
@@ -767,6 +824,21 @@ MainView {
                             spacing: units.gu(0.4)
                             boundsBehavior: Flickable.StopAtBounds
                             model: page.hourly
+
+                            // Mouse and touchpad: a horizontal swipe, or Shift + wheel,
+                            // scrolls the hours; a plain wheel still scrolls the page.
+                            MouseArea {
+                                anchors.fill: parent
+                                acceptedButtons: Qt.NoButton
+                                onWheel: {
+                                    var dx = wheel.angleDelta.x
+                                    if (dx === 0 && (wheel.modifiers & Qt.ShiftModifier))
+                                        dx = wheel.angleDelta.y
+                                    if (dx === 0) { wheel.accepted = false; return }
+                                    var maxX = Math.max(0, hourlyList.contentWidth - hourlyList.width)
+                                    hourlyList.contentX = Math.max(0, Math.min(maxX, hourlyList.contentX - dx))
+                                }
+                            }
                             delegate: Column {
                                 width: units.gu(5.6)
                                 spacing: units.gu(0.5)
@@ -810,11 +882,19 @@ MainView {
                         }
                     }
 
+                    // 10-day and details: stacked on a phone, side by side when wide.
+                    Grid {
+                        id: lowerSection
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        columns: page.twoColumns ? 2 : 1
+                        spacing: units.gu(1.2)
+                        readonly property real dailyWidth: page.twoColumns
+                            ? Math.round((page.contentWidth - spacing) * 0.48) : page.contentWidth
+
                     // ----------------------------------------------- daily card
                     GlassCard {
                         id: dailyCard
-                        width: parent.width - units.gu(3.2)
-                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: lowerSection.dailyWidth
                         title: dailyCard.daily.length + "-day forecast"
                         iconSource: root.uiIcon("list")
                         visible: !!page.current
@@ -941,8 +1021,8 @@ MainView {
                     // --------------------------------------------- details grid
                     Grid {
                         id: detailsGrid
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        width: parent.width - units.gu(3.2)
+                        width: page.twoColumns ? page.contentWidth - lowerSection.spacing - lowerSection.dailyWidth
+                                               : page.contentWidth
                         columns: 2
                         spacing: units.gu(1.2)
                         visible: !!page.current
@@ -1029,6 +1109,7 @@ MainView {
                                                  : "Sunset was at " + root.clockLabel(detailsGrid.cur.sunset) + "."
                         }
                     }
+                    }
 
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
@@ -1074,6 +1155,8 @@ MainView {
     // ------------------------------------------------------- bottom toolbar
     Rectangle {
         id: toolbar
+        // The sidebar replaces it on wide screens.
+        visible: !root.wide
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
@@ -1122,12 +1205,15 @@ MainView {
     // ------------------------------------------------- city list and search
     Rectangle {
         id: searchPage
-        anchors.fill: parent
+        anchors.left: parent.left
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        width: root.wide ? units.gu(40) : parent.width
         z: 20
         // Hide the overlay immediately when a result is selected.
         // Keeping it visible during the slide-out animation left it covering
         // the weather page on some Ubuntu Touch Qt/Lomiri combinations.
-        visible: root.showSearch
+        visible: root.showSearch || root.wide
         x: 0
         gradient: Gradient {
             GradientStop { position: 0; color: "#0d1422" }
@@ -1135,6 +1221,14 @@ MainView {
         }
         // Block taps from reaching the weather page underneath.
         MouseArea { anchors.fill: parent }
+
+        // Edge between sidebar and forecast.
+        Rectangle {
+            visible: root.wide
+            anchors.right: parent.right
+            width: 1; height: parent.height
+            color: Qt.rgba(1, 1, 1, 0.1)
+        }
 
         readonly property bool typing: searchField.text.trim().length >= 2
 
@@ -1180,6 +1274,7 @@ MainView {
                     iconSize: units.gu(2.2)
                     iconSource: root.uiIcon("close")
                     tint: Qt.rgba(1, 1, 1, 0.12)
+                    visible: !root.wide
                     onClicked: root.closeSearch()
                 }
             }
@@ -1232,9 +1327,9 @@ MainView {
                 // words in pre-edit and the search would only run after a space.
                 inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
                 // Focus is acquired only when the user explicitly opens search.
-                focus: root.showSearch && root.searchKeyboard
+                focus: (root.showSearch || root.wide) && root.searchKeyboard
                 onTextChanged: {
-                    if (root.showSearch) searchTimer.restart()
+                    if (root.showSearch || root.wide) searchTimer.restart()
                 }
                 onAccepted: searchCities(text)
 

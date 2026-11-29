@@ -23,6 +23,10 @@ Item {
     function open() { shown = true }
     function close() { shown = false }
 
+    // Keyboard: Escape cancels, Enter confirms.
+    Shortcut { sequence: "Escape"; enabled: sheet.shown; onActivated: sheet.close() }
+    Shortcut { sequences: ["Return", "Enter"]; enabled: sheet.shown; onActivated: sheet.confirmed() }
+
     // Dim background; tapping it cancels.
     Rectangle {
         anchors.fill: parent

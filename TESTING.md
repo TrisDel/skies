@@ -67,6 +67,25 @@ suite cannot replace `qmllint`, `qmlscene`, `qmltestrunner`, or a real Ubuntu
 Touch device. Those tools were not available in the review environment.
 
 
+## Convergence (1.3.0)
+
+Connect a screen, keyboard and mouse (or use a tablet in landscape):
+
+- The city list is a sidebar on the left; the forecast is a centred column
+  with the 10-day forecast beside the details.
+- Resize the Skies window narrow and wide: it switches to the phone layout
+  (bottom bar, list behind the list button) and back.
+- Ctrl+F types into the search; results appear as you type; Esc clears.
+- ← / → switch cities; F5 refreshes; Delete then Enter removes the shown city.
+- Shift + mouse wheel scrolls the hourly forecast.
+
+To preview a monitor-sized window here:
+
+```bash
+QT_SCALE_FACTOR=1 HARNESS_SIZE=1920x1050 tools/preview/preview.sh . /tmp/wide main cities search
+QT_SCALE_FACTOR=1 HARNESS_SIZE=1920x1050 tools/preview/preview.sh . /tmp/wide wide-checks
+```
+
 ## City removal regression check
 
 - Open the city list (list button or tap the city name), tap Edit, tap the red

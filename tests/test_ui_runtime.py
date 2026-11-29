@@ -30,17 +30,29 @@ def runtime_available():
 
 @unittest.skipUnless(runtime_available(), "PyQt5 / xvfb-run not available")
 class RuntimeUiTests(unittest.TestCase):
-    def run_preview(self, *scenarios):
+    def run_preview(self, *scenarios, size=None):
         out = tempfile.mkdtemp(prefix="dw-ui-")
+        env = dict(os.environ, PYTHON=PY)
+        if size:
+            env.update(HARNESS_SIZE=size, QT_SCALE_FACTOR="1")
         proc = subprocess.run([str(PREVIEW), str(ROOT), out, *scenarios],
-                              capture_output=True, text=True, timeout=400,
-                              env=dict(os.environ, PYTHON=PY))
+                              capture_output=True, text=True, timeout=400, env=env)
         return proc, out
 
     def test_behaviour_checks_pass(self):
         proc, _ = self.run_preview("checks")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertNotIn("CHECK FAILED", proc.stdout)
+
+    def test_convergence_layout_and_keyboard(self):
+        # Monitor-sized window: sidebar, capped width, shortcuts by real key presses.
+        proc, _ = self.run_preview("wide-checks", size="1920x1050")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertNotIn("CHECK FAILED", proc.stdout)
+
+    def test_wide_screens_load_without_qml_warnings(self):
+        proc, _ = self.run_preview("main", "cities", "search", "remove", size="1280x800")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
 
     def test_every_screen_loads_without_qml_warnings(self):
         scenarios = ["main", "scrolled", "night", "storm", "snow", "cities",

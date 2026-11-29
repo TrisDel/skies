@@ -73,11 +73,14 @@ class ProjectStaticTests(unittest.TestCase):
 
     def test_search_field_does_not_auto_focus_on_startup(self):
         self.assertNotIn("Component.onCompleted: forceActiveFocus()", MAIN)
-        self.assertIn("focus: root.showSearch", MAIN)
+        # Focus needs an explicit request (searchKeyboard) on phone and wide alike.
+        self.assertIn("focus: (root.showSearch || root.wide) && root.searchKeyboard", MAIN)
         self.assertIn("function openSearch(", MAIN)
 
     def test_search_overlay_visibility_is_directly_bound_to_search_state(self):
-        self.assertRegex(MAIN, r"(?m)^\s*visible: root\.showSearch\s*$")
+        # On a phone the overlay hides at once (no slide-out animation that
+        # could leave it covering the page); wide screens dock it as a sidebar.
+        self.assertRegex(MAIN, r"(?m)^\s*visible: root\.showSearch \|\| root\.wide\s*$")
         self.assertNotIn("visible: root.showSearch || x < parent.width", MAIN)
 
     def test_search_responses_are_guarded_against_stale_queries(self):
@@ -156,7 +159,7 @@ class ProjectStaticTests(unittest.TestCase):
         self.assertIn("anchors.centerIn: parent", sheet)
 
     def test_city_list_does_not_raise_the_keyboard(self):
-        self.assertIn("focus: root.showSearch && root.searchKeyboard", MAIN)
+        self.assertIn("&& root.searchKeyboard", MAIN)
         self.assertIn("root.openSearch(false)", MAIN)
         self.assertIn("Qt.ImhNoPredictiveText", MAIN)
 
@@ -206,6 +209,21 @@ class ProjectStaticTests(unittest.TestCase):
         self.assertIn('applicationName: "delsol-weather.tristan"', MAIN)
         self.assertIn('LocalStorage.openDatabaseSync("sunny-cities"', MAIN)
         self.assertNotIn("Delsol Weather", desktop + template)
+
+    def test_wide_screens_get_a_sidebar_and_a_capped_width(self):
+        # Convergence (1.3.0): monitor, tablet landscape, large window.
+        self.assertIn("readonly property bool wide: width >= units.gu(90)", MAIN)
+        self.assertIn("width: root.wide ? units.gu(40) : parent.width", MAIN)
+        self.assertIn("anchors.left: root.wide ? searchPage.right : parent.left", MAIN)
+        self.assertIn("Math.min(width - units.gu(3.2), units.gu(130))", MAIN)
+        self.assertIn("if (root.showSearch || root.wide) searchTimer.restart()", MAIN)
+
+    def test_keyboard_shortcuts_exist(self):
+        for seq in ("StandardKey.Find", "StandardKey.Refresh", '"Right"', '"Left"',
+                    "StandardKey.Delete", '"Escape"'):
+            self.assertIn(seq, MAIN)
+        sheet = (ROOT / "qml" / "ConfirmSheet.qml").read_text(encoding="utf-8")
+        self.assertIn('"Return"', sheet)
 
     def test_desktop_entry_has_qmlscene_launch_command(self):
         desktop = (ROOT / "delsol-weather.desktop.in").read_text(encoding="utf-8")
